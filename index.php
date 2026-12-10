@@ -15,6 +15,7 @@ $laundryRingkasan = $laundry->buatRingkasan();
 
 $errors = [];
 $latestTransaction = null;
+$latestLaundrySummary = null;
 $transactions = [];
 $allowedServices = ['Cuci Kering', 'Cuci Setrika', 'Express'];
 
@@ -43,7 +44,17 @@ try {
         if (empty($errors)) {
             $weight = (float) $weightInput;
 
-            // Instansiasi object dan pemanggilan method/properti melalui getter.
+            // Integrasi Update 3: setter mengirim data valid ke object Laundry.
+            $laundryTransaction = new Laundry();
+            $laundryTransaction->setNamaPelanggan($customerName);
+            $laundryTransaction->setJenisLayanan($service);
+            $laundryTransaction->setBeratKg($weight);
+            $laundryTransaction->setStatusCatatan($note);
+
+            // Method menghitung tarif, diskon, estimasi, dan status prioritas.
+            $latestLaundrySummary = $laundryTransaction->buatRingkasan();
+
+            // Instansiasi object lama tetap dipakai untuk format penyimpanan database.
             $transaction = new LaundryTransaction($customerName, $service, $weight, $note);
 
             $queueStatement = $pdo->query('SELECT COUNT(*) AS total FROM transactions');
@@ -119,7 +130,8 @@ foreach ($transactions as $item) {
                     <p class="mb-1"><strong>Harga/kg:</strong> <?= formatRupiah($laundry->getHargaPerKg()) ?></p>
                     <p class="mb-1"><strong>Diskon:</strong> <?= formatRupiah($laundry->getDiskon()) ?></p>
                     <p class="mb-1"><strong>Total:</strong> <?= formatRupiah($laundry->getTotalBiaya()) ?></p>
-                    <p class="mb-0"><strong>Estimasi:</strong> <?= $laundry->getEstimasiHari() ?> hari</p>
+                    <p class="mb-1"><strong>Estimasi:</strong> <?= $laundry->getEstimasiHari() ?> hari</p>
+                    <p class="mb-0"><strong>Prioritas:</strong> <?= htmlspecialchars($laundry->getStatusPrioritas(), ENT_QUOTES, 'UTF-8') ?></p>
                 </div>
             </div>
         </div>
@@ -194,6 +206,34 @@ foreach ($transactions as $item) {
                 </div>
             <?php else: ?>
                 <div class="alert alert-secondary">Belum ada transaksi diproses.</div>
+            <?php endif; ?>
+
+            <?php if ($latestLaundrySummary): ?>
+                <div class="card shadow-sm border-info mb-4">
+                    <div class="card-header bg-info text-dark">Ringkasan Hasil Logika Object Laundry</div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <p class="mb-1"><strong>Pelanggan:</strong> <?= htmlspecialchars($latestLaundrySummary['nama_pelanggan'], ENT_QUOTES, 'UTF-8') ?></p>
+                                <p class="mb-1"><strong>Layanan:</strong> <?= htmlspecialchars($latestLaundrySummary['jenis_layanan'], ENT_QUOTES, 'UTF-8') ?></p>
+                                <p class="mb-1"><strong>Berat:</strong> <?= number_format($latestLaundrySummary['berat_kg'], 1, ',', '.') ?> kg</p>
+                                <p class="mb-1"><strong>Catatan:</strong> <?= htmlspecialchars($latestLaundrySummary['status_catatan'] !== '' ? $latestLaundrySummary['status_catatan'] : '-', ENT_QUOTES, 'UTF-8') ?></p>
+                            </div>
+                            <div class="col-md-6">
+                                <p class="mb-1"><strong>Diskon:</strong> <?= formatRupiah($latestLaundrySummary['diskon']) ?></p>
+                                <p class="mb-1"><strong>Total Akhir:</strong> <?= formatRupiah($latestLaundrySummary['total_biaya']) ?></p>
+                                <p class="mb-1"><strong>Estimasi:</strong> <?= $latestLaundrySummary['estimasi_hari'] ?> hari</p>
+                                <p class="mb-0"><strong>Prioritas:</strong>
+                                    <?php if ($latestLaundrySummary['status_prioritas'] === 'Prioritas Tinggi'): ?>
+                                        <span class="badge text-bg-danger">Prioritas Tinggi</span>
+                                    <?php else: ?>
+                                        <span class="badge text-bg-secondary">Normal</span>
+                                    <?php endif; ?>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             <?php endif; ?>
 
             <div class="card shadow-sm">

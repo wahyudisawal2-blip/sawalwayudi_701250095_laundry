@@ -12,6 +12,7 @@ class Laundry
     private int $diskon = 0;
     private int $totalBiaya = 0;
     private int $estimasiHari = 0;
+    private string $statusPrioritas = 'Normal';
 
     // Getter dan Setter: mengakses serta mengubah properti private dengan aman.
     public function setNamaPelanggan(string $namaPelanggan): void
@@ -97,6 +98,7 @@ class Laundry
     // Method 1: menghitung tarif layanan, diskon, dan total biaya.
     public function hitungTotalBiaya(): int
     {
+        // switch-case memilih tarif per kg berdasarkan jenis layanan.
         switch ($this->jenisLayanan) {
             case 'Cuci Kering':
                 $this->hargaPerKg = 5000;
@@ -113,6 +115,7 @@ class Laundry
 
         $subtotal = (int) round($this->beratKg * $this->hargaPerKg);
 
+        // if / elseif / else memberi diskon sesuai berat cucian.
         if ($this->beratKg >= 10) {
             $this->diskon = (int) round($subtotal * 0.15);
         } elseif ($this->beratKg >= 5) {
@@ -128,15 +131,39 @@ class Laundry
     // Method 2: menentukan estimasi pengerjaan berdasarkan layanan dan berat.
     public function tentukanEstimasi(): int
     {
-        if ($this->jenisLayanan === 'Express') {
-            $this->estimasiHari = 1;
-        } elseif ($this->beratKg >= 10) {
-            $this->estimasiHari = 3;
-        } else {
-            $this->estimasiHari = 2;
+        // switch-case menentukan estimasi berdasarkan jenis layanan.
+        switch ($this->jenisLayanan) {
+            case 'Express':
+                $this->estimasiHari = 1;
+                break;
+            case 'Cuci Setrika':
+                $this->estimasiHari = $this->beratKg >= 10 ? 3 : 2;
+                break;
+            case 'Cuci Kering':
+                $this->estimasiHari = $this->beratKg >= 10 ? 3 : 2;
+                break;
+            default:
+                $this->estimasiHari = 0;
         }
 
         return $this->estimasiHari;
+    }
+
+    // if / else menentukan prioritas transaksi untuk status/badge.
+    public function tentukanStatusPrioritas(): string
+    {
+        if ($this->jenisLayanan === 'Express') {
+            $this->statusPrioritas = 'Prioritas Tinggi';
+        } else {
+            $this->statusPrioritas = 'Normal';
+        }
+
+        return $this->statusPrioritas;
+    }
+
+    public function getStatusPrioritas(): string
+    {
+        return $this->statusPrioritas;
     }
 
     // Method 3: menghasilkan ringkasan transaksi dalam array asosiatif.
@@ -144,6 +171,7 @@ class Laundry
     {
         $this->hitungTotalBiaya();
         $this->tentukanEstimasi();
+        $this->tentukanStatusPrioritas();
 
         return [
             'nama_pelanggan' => $this->namaPelanggan,
@@ -154,6 +182,7 @@ class Laundry
             'diskon' => $this->diskon,
             'total_biaya' => $this->totalBiaya,
             'estimasi_hari' => $this->estimasiHari,
+            'status_prioritas' => $this->statusPrioritas,
         ];
     }
 }
