@@ -2,7 +2,16 @@
 session_start();
 
 require_once __DIR__ . '/classes/LaundryTransaction.php';
+require_once __DIR__ . '/classes/Laundry.php';
 require_once __DIR__ . '/classes/Database.php';
+
+// Object: instansiasi class Laundry sebagai contoh penerapan encapsulation.
+$laundry = new Laundry();
+$laundry->setNamaPelanggan('Contoh Pelanggan');
+$laundry->setJenisLayanan('Cuci Setrika');
+$laundry->setBeratKg(6);
+$laundry->setStatusCatatan('Sedang dicuci');
+$laundryRingkasan = $laundry->buatRingkasan();
 
 $errors = [];
 $latestTransaction = null;
@@ -96,6 +105,26 @@ foreach ($transactions as $item) {
 </nav>
 
 <main class="container pb-5">
+    <div class="card shadow-sm border-primary mb-4">
+        <div class="card-header bg-primary text-white">Contoh Object dan Encapsulation (Class Laundry)</div>
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-6">
+                    <p class="mb-1"><strong>Nama:</strong> <?= htmlspecialchars($laundry->getNamaPelanggan(), ENT_QUOTES, 'UTF-8') ?></p>
+                    <p class="mb-1"><strong>Layanan:</strong> <?= htmlspecialchars($laundry->getJenisLayanan(), ENT_QUOTES, 'UTF-8') ?></p>
+                    <p class="mb-1"><strong>Berat:</strong> <?= number_format($laundry->getBeratKg(), 1, ',', '.') ?> kg</p>
+                    <p class="mb-1"><strong>Status/Catatan:</strong> <?= htmlspecialchars($laundry->getStatusCatatan(), ENT_QUOTES, 'UTF-8') ?></p>
+                </div>
+                <div class="col-md-6">
+                    <p class="mb-1"><strong>Harga/kg:</strong> <?= formatRupiah($laundry->getHargaPerKg()) ?></p>
+                    <p class="mb-1"><strong>Diskon:</strong> <?= formatRupiah($laundry->getDiskon()) ?></p>
+                    <p class="mb-1"><strong>Total:</strong> <?= formatRupiah($laundry->getTotalBiaya()) ?></p>
+                    <p class="mb-0"><strong>Estimasi:</strong> <?= $laundry->getEstimasiHari() ?> hari</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <?php if (!empty($errors)): ?>
         <div class="alert alert-danger">
             <strong>Data belum dapat diproses:</strong>
