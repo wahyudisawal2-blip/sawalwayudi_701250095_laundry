@@ -120,10 +120,11 @@ function formatRupiah(int $amount): string
 
 $grandTotal = 0;
 $totalBerat = 0;
-// foreach menghitung pendapatan dan berat dari daftar transaksi session.
+$totalTransaksi = count($_SESSION['daftar_laundry']);
+// foreach menghitung jumlah transaksi, pendapatan, dan berat dengan fallback nilai kosong.
 foreach ($_SESSION['daftar_laundry'] as $item) {
-    $grandTotal += (int) $item['total'];
-    $totalBerat += (float) $item['berat'];
+    $grandTotal += (int) ($item['total'] ?? 0);
+    $totalBerat += (float) ($item['berat'] ?? 0);
 }
 ?>
 <!doctype html>
@@ -218,15 +219,15 @@ foreach ($_SESSION['daftar_laundry'] as $item) {
                         <div class="row">
                             <div class="col-md-6">
                                 <p class="mb-1"><strong>Nomor Antrian:</strong> #<?= $latestTransaction['nomor'] ?></p>
-                                <p class="mb-1"><strong>Pelanggan:</strong> <?= $latestTransaction['nama'] ?></p>
-                                <p class="mb-1"><strong>Layanan:</strong> <?= $latestTransaction['layanan'] ?></p>
+                                <p class="mb-1"><strong>Pelanggan:</strong> <?= htmlspecialchars((string) $latestTransaction['nama'], ENT_QUOTES, 'UTF-8') ?></p>
+                                <p class="mb-1"><strong>Layanan:</strong> <?= htmlspecialchars((string) $latestTransaction['layanan'], ENT_QUOTES, 'UTF-8') ?></p>
                                 <p class="mb-1"><strong>Berat:</strong> <?= number_format($latestTransaction['berat'], 1, ',', '.') ?> kg</p>
                             </div>
                             <div class="col-md-6">
                                 <p class="mb-1"><strong>Diskon:</strong> <?= formatRupiah($latestTransaction['diskon']) ?></p>
                                 <p class="mb-1"><strong>Total:</strong> <?= formatRupiah($latestTransaction['total']) ?></p>
-                                <p class="mb-1"><strong>Status:</strong> <span class="badge text-bg-<?= $latestTransaction['status_class'] ?>"><?= $latestTransaction['status'] ?></span></p>
-                                <p class="mb-0"><strong>Catatan:</strong> <?= $latestTransaction['catatan'] ?></p>
+                                <p class="mb-1"><strong>Status:</strong> <span class="badge text-bg-<?= htmlspecialchars((string) $latestTransaction['status_class'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string) $latestTransaction['status'], ENT_QUOTES, 'UTF-8') ?></span></p>
+                                <p class="mb-0"><strong>Catatan:</strong> <?= htmlspecialchars((string) $latestTransaction['catatan'], ENT_QUOTES, 'UTF-8') ?></p>
                             </div>
                         </div>
                     </div>
@@ -255,10 +256,10 @@ foreach ($_SESSION['daftar_laundry'] as $item) {
                     <div class="card-body">
                         <div class="row">
                             <div class="col-md-6">
-                                <p class="mb-1"><strong>Pelanggan:</strong> <?= htmlspecialchars($latestLaundrySummary['nama_pelanggan'], ENT_QUOTES, 'UTF-8') ?></p>
-                                <p class="mb-1"><strong>Layanan:</strong> <?= htmlspecialchars($latestLaundrySummary['jenis_layanan'], ENT_QUOTES, 'UTF-8') ?></p>
+                                <p class="mb-1"><strong>Pelanggan:</strong> <?= htmlspecialchars((string) $latestLaundrySummary['nama_pelanggan'], ENT_QUOTES, 'UTF-8') ?></p>
+                                <p class="mb-1"><strong>Layanan:</strong> <?= htmlspecialchars((string) $latestLaundrySummary['jenis_layanan'], ENT_QUOTES, 'UTF-8') ?></p>
                                 <p class="mb-1"><strong>Berat:</strong> <?= number_format($latestLaundrySummary['berat_kg'], 1, ',', '.') ?> kg</p>
-                                <p class="mb-1"><strong>Catatan:</strong> <?= htmlspecialchars($latestLaundrySummary['status_catatan'] !== '' ? $latestLaundrySummary['status_catatan'] : '-', ENT_QUOTES, 'UTF-8') ?></p>
+                                <p class="mb-1"><strong>Catatan:</strong> <?= htmlspecialchars($latestLaundrySummary['status_catatan'] !== '' ? (string) $latestLaundrySummary['status_catatan'] : '-', ENT_QUOTES, 'UTF-8') ?></p>
                             </div>
                             <div class="col-md-6">
                                 <p class="mb-1"><strong>Diskon:</strong> <?= formatRupiah($latestLaundrySummary['diskon']) ?></p>
@@ -276,6 +277,33 @@ foreach ($_SESSION['daftar_laundry'] as $item) {
                     </div>
                 </div>
             <?php endif; ?>
+
+            <div class="row g-3 mb-4">
+                <div class="col-md-4">
+                    <div class="card shadow-sm h-100">
+                        <div class="card-body text-center">
+                            <small class="text-muted d-block">Total Transaksi</small>
+                            <strong class="fs-5"><?= $totalTransaksi ?></strong>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card shadow-sm h-100">
+                        <div class="card-body text-center">
+                            <small class="text-muted d-block">Total Berat</small>
+                            <strong class="fs-5"><?= number_format($totalBerat, 1, ',', '.') ?> kg</strong>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card shadow-sm h-100">
+                        <div class="card-body text-center">
+                            <small class="text-muted d-block">Total Pendapatan</small>
+                            <strong class="fs-5"><?= formatRupiah($grandTotal) ?></strong>
+                        </div>
+                    </div>
+                </div>
+            </div>
 
             <div class="card shadow-sm">
                 <div class="card-header bg-white d-flex justify-content-between align-items-center">
@@ -305,20 +333,20 @@ foreach ($_SESSION['daftar_laundry'] as $item) {
                             <?php else: ?>
                                 <?php foreach ($_SESSION['daftar_laundry'] as $item): ?>
                                     <tr>
-                                        <td>#<?= (int) $item['nomor'] ?></td>
-                                        <td><?= htmlspecialchars($item['nama'], ENT_QUOTES, 'UTF-8') ?></td>
-                                        <td><?= htmlspecialchars($item['layanan'], ENT_QUOTES, 'UTF-8') ?></td>
-                                        <td><?= number_format((float) $item['berat'], 1, ',', '.') ?> kg</td>
-                                        <td><?= formatRupiah((int) $item['diskon']) ?></td>
-                                        <td><?= (int) $item['estimasi'] ?> hari</td>
+                                        <td>#<?= (int) ($item['nomor'] ?? 0) ?></td>
+                                        <td><?= htmlspecialchars((string) ($item['nama'] ?? '-'), ENT_QUOTES, 'UTF-8') ?></td>
+                                        <td><?= htmlspecialchars((string) ($item['layanan'] ?? '-'), ENT_QUOTES, 'UTF-8') ?></td>
+                                        <td><?= number_format((float) ($item['berat'] ?? 0), 1, ',', '.') ?> kg</td>
+                                        <td><?= formatRupiah((int) ($item['diskon'] ?? 0)) ?></td>
+                                        <td><?= (int) ($item['estimasi'] ?? 0) ?> hari</td>
                                         <td>
-                                            <?php if ($item['status'] === 'Prioritas Tinggi'): ?>
+                                            <?php if (($item['status'] ?? '') === 'Prioritas Tinggi'): ?>
                                                 <span class="badge text-bg-danger">Prioritas Tinggi</span>
                                             <?php else: ?>
                                                 <span class="badge text-bg-secondary">Normal</span>
                                             <?php endif; ?>
                                         </td>
-                                        <td><?= formatRupiah((int) $item['total']) ?></td>
+                                        <td><?= formatRupiah((int) ($item['total'] ?? 0)) ?></td>
                                     </tr>
                                 <?php endforeach; ?>
                             <?php endif; ?>
