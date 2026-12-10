@@ -1,6 +1,18 @@
 <?php
 session_start();
 
+// $_SESSION menyimpan riwayat transaksi sementara saat browser/sesi masih aktif.
+if (!isset($_SESSION['daftar_laundry'])) {
+    $_SESSION['daftar_laundry'] = [];
+}
+
+// Tombol reset menghapus riwayat sesi untuk pengujian.
+if (($_GET['aksi'] ?? '') === 'reset') {
+    $_SESSION['daftar_laundry'] = [];
+    header('Location: index.php');
+    exit;
+}
+
 require_once __DIR__ . '/classes/LaundryTransaction.php';
 require_once __DIR__ . '/classes/Laundry.php';
 require_once __DIR__ . '/classes/Database.php';
@@ -80,6 +92,18 @@ try {
 
             $latestId = (int) $pdo->lastInsertId();
             $latestTransaction['nomor'] = $latestId;
+
+            // Menyimpan transaksi valid ke daftar session.
+            $_SESSION['daftar_laundry'][] = [
+                'nomor' => $latestId,
+                'nama' => $latestLaundrySummary['nama_pelanggan'],
+                'layanan' => $latestLaundrySummary['jenis_layanan'],
+                'berat' => $latestLaundrySummary['berat_kg'],
+                'diskon' => $latestLaundrySummary['diskon'],
+                'estimasi' => $latestLaundrySummary['estimasi_hari'],
+                'status' => $latestLaundrySummary['status_prioritas'],
+                'total' => $latestLaundrySummary['total_biaya'],
+            ];
         }
     }
 
@@ -95,9 +119,11 @@ function formatRupiah(int $amount): string
 }
 
 $grandTotal = 0;
-// Perulangan foreach untuk menghitung total dan menampilkan rekap database.
-foreach ($transactions as $item) {
+$totalBerat = 0;
+// foreach menghitung pendapatan dan berat dari daftar transaksi session.
+foreach ($_SESSION['daftar_laundry'] as $item) {
     $grandTotal += (int) $item['total'];
+    $totalBerat += (float) $item['berat'];
 }
 ?>
 <!doctype html>
@@ -178,6 +204,7 @@ foreach ($transactions as $item) {
                             <input type="text" class="form-control" id="note" name="note" placeholder="Contoh: Pisahkan warna" value="<?= htmlspecialchars($_POST['note'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                         </div>
                         <button type="submit" class="btn btn-primary w-100">Proses Laundry</button>
+                        <a href="index.php?aksi=reset" class="btn btn-outline-danger w-100 mt-2">Reset Riwayat Sesi</a>
                     </form>
                 </div>
             </div>
@@ -206,6 +233,20 @@ foreach ($transactions as $item) {
                 </div>
             <?php else: ?>
                 <div class="alert alert-secondary">Belum ada transaksi diproses.</div>
+            <?php endif; ?>
+
+            <?php if (!empty($_SESSION['daftar_laundry'])): ?>
+                <div class="card shadow-sm mb-4">
+                    <div class="card-header bg-white">Nomor Antrean Transaksi Sesi</div>
+                    <div class="card-body">
+                        <?php
+                        // Perulangan for menampilkan nomor antrean 1 sampai jumlah transaksi sesi.
+                        for ($nomor = 1; $nomor <= count($_SESSION['daftar_laundry']); $nomor++):
+                        ?>
+                            <span class="badge text-bg-light border me-1">Antrean #<?= $nomor ?></span>
+                        <?php endfor; ?>
+                    </div>
+                </div>
             <?php endif; ?>
 
             <?php if ($latestLaundrySummary): ?>
@@ -239,7 +280,10 @@ foreach ($transactions as $item) {
             <div class="card shadow-sm">
                 <div class="card-header bg-white d-flex justify-content-between align-items-center">
                     <h5 class="mb-0">Rekap Transaksi</h5>
-                    <strong>Total: <?= formatRupiah($grandTotal) ?></strong>
+                    <div class="text-end">
+                        <strong>Total Pendapatan: <?= formatRupiah($grandTotal) ?></strong><br>
+                        <span>Total Berat: <?= number_format($totalBerat, 1, ',', '.') ?> kg</span>
+                    </div>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-striped table-hover mb-0">
@@ -250,28 +294,31 @@ foreach ($transactions as $item) {
                                 <th>Layanan</th>
                                 <th>Berat</th>
                                 <th>Diskon</th>
-                                <th>Total</th>
+                                <th>Estimasi</th>
                                 <th>Status</th>
+                                <th>Total</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <?php if (empty($transactions)): ?>
-                                <tr><td colspan="7" class="text-center text-muted py-4">Belum ada data laundry.</td></tr>
+                            <?php if (empty($_SESSION['daftar_laundry'])): ?>
+                                <tr><td colspan="8" class="text-center text-muted py-4">Belum ada data laundry.</td></tr>
                             <?php else: ?>
-                                <?php foreach ($transactions as $item): ?>
-                                    <?php
-                                    $statusClass = str_contains($item['status'], '1 hari')
-                                        ? 'danger'
-                                        : (str_contains($item['status'], '3 hari') ? 'warning' : 'success');
-                                    ?>
+                                <?php foreach ($_SESSION['daftar_laundry'] as $item): ?>
                                     <tr>
-                                        <td>#<?= (int) $item['id'] ?></td>
-                                        <td><?= htmlspecialchars($item['customer_name'], ENT_QUOTES, 'UTF-8') ?></td>
-                                        <td><?= htmlspecialchars($item['service'], ENT_QUOTES, 'UTF-8') ?></td>
-                                        <td><?= number_format((float) $item['weight'], 1, ',', '.') ?> kg</td>
-                                        <td><?= formatRupiah((int) $item['discount']) ?></td>
+                                        <td>#<?= (int) $item['nomor'] ?></td>
+                                        <td><?= htmlspecialchars($item['nama'], ENT_QUOTES, 'UTF-8') ?></td>
+                                        <td><?= htmlspecialchars($item['layanan'], ENT_QUOTES, 'UTF-8') ?></td>
+                                        <td><?= number_format((float) $item['berat'], 1, ',', '.') ?> kg</td>
+                                        <td><?= formatRupiah((int) $item['diskon']) ?></td>
+                                        <td><?= (int) $item['estimasi'] ?> hari</td>
+                                        <td>
+                                            <?php if ($item['status'] === 'Prioritas Tinggi'): ?>
+                                                <span class="badge text-bg-danger">Prioritas Tinggi</span>
+                                            <?php else: ?>
+                                                <span class="badge text-bg-secondary">Normal</span>
+                                            <?php endif; ?>
+                                        </td>
                                         <td><?= formatRupiah((int) $item['total']) ?></td>
-                                        <td><span class="badge text-bg-<?= $statusClass ?>"><?= htmlspecialchars($item['status'], ENT_QUOTES, 'UTF-8') ?></span></td>
                                     </tr>
                                 <?php endforeach; ?>
                             <?php endif; ?>
