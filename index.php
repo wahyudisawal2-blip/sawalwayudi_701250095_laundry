@@ -1,0 +1,219 @@
+<?php
+session_start();
+
+require_once __DIR__ . '/classes/LaundryTransaction.php';
+require_once __DIR__ . '/classes/Database.php';
+
+$errors = [];
+$latestTransaction = null;
+$transactions = [];
+$allowedServices = ['Cuci Kering', 'Cuci Setrika', 'Express'];
+
+try {
+    $pdo = (new Database())->connect();
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $customerName = trim($_POST['customer_name'] ?? '');
+        $service = trim($_POST['service'] ?? '');
+        $weightInput = trim($_POST['weight'] ?? '');
+        $note = trim($_POST['note'] ?? '');
+
+        // Validasi input dengan if.
+        if ($customerName === '') {
+            $errors[] = 'Nama pelanggan wajib diisi.';
+        }
+
+        if (!is_numeric($weightInput) || (float) $weightInput <= 0) {
+            $errors[] = 'Berat cucian harus berupa angka lebih dari 0.';
+        }
+
+        if (!in_array($service, $allowedServices, true)) {
+            $errors[] = 'Jenis layanan tidak valid.';
+        }
+
+        if (empty($errors)) {
+            $weight = (float) $weightInput;
+
+            // Instansiasi object dan pemanggilan method/properti melalui getter.
+            $transaction = new LaundryTransaction($customerName, $service, $weight, $note);
+
+            $queueStatement = $pdo->query('SELECT COUNT(*) AS total FROM transactions');
+            $queueNumber = (int) $queueStatement->fetchColumn() + 1;
+            $latestTransaction = $transaction->formatTransaction($queueNumber);
+
+            // Prepared statement menyimpan data dengan aman ke database.
+            $insert = $pdo->prepare(
+                'INSERT INTO transactions
+                (customer_name, service, weight, note, price_per_kg, discount, total, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+            );
+            $insert->execute([
+                $transaction->getCustomerName(),
+                $transaction->getService(),
+                $transaction->getWeight(),
+                $note !== '' ? $note : null,
+                $latestTransaction['harga_per_kg'],
+                $latestTransaction['diskon'],
+                $latestTransaction['total'],
+                $latestTransaction['status'],
+            ]);
+
+            $latestId = (int) $pdo->lastInsertId();
+            $latestTransaction['nomor'] = $latestId;
+        }
+    }
+
+    // Membaca semua transaksi terbaru untuk ditampilkan sebagai tabel rekap.
+    $transactions = $pdo->query('SELECT * FROM transactions ORDER BY id DESC')->fetchAll();
+} catch (PDOException $exception) {
+    $errors[] = 'Database belum bisa dibuka. Pastikan MySQL aktif dan database laundry_db sudah di-import.';
+}
+
+function formatRupiah(int $amount): string
+{
+    return 'Rp ' . number_format($amount, 0, ',', '.');
+}
+
+$grandTotal = 0;
+// Perulangan foreach untuk menghitung total dan menampilkan rekap database.
+foreach ($transactions as $item) {
+    $grandTotal += (int) $item['total'];
+}
+?>
+<!doctype html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sistem Manajemen Laundry</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+<nav class="navbar navbar-dark bg-primary mb-4">
+    <div class="container">
+        <span class="navbar-brand mb-0 h1">Sistem Manajemen Laundry</span>
+    </div>
+</nav>
+
+<main class="container pb-5">
+    <?php if (!empty($errors)): ?>
+        <div class="alert alert-danger">
+            <strong>Data belum dapat diproses:</strong>
+            <ul class="mb-0">
+                <?php foreach ($errors as $error): ?>
+                    <li><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></li>
+                <?php endforeach; ?>
+            </ul>
+        </div>
+    <?php endif; ?>
+
+    <div class="row g-4">
+        <div class="col-lg-4">
+            <div class="card shadow-sm">
+                <div class="card-header bg-white"><h5 class="mb-0">Input Transaksi</h5></div>
+                <div class="card-body">
+                    <form method="post">
+                        <div class="mb-3">
+                            <label for="customer_name" class="form-label">Nama Pelanggan</label>
+                            <input type="text" class="form-control" id="customer_name" name="customer_name" value="<?= htmlspecialchars($_POST['customer_name'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                        </div>
+                        <div class="mb-3">
+                            <label for="service" class="form-label">Jenis Layanan</label>
+                            <select class="form-select" id="service" name="service">
+                                <?php
+                                $selectedService = $_POST['service'] ?? '';
+                                foreach ($allowedServices as $option):
+                                ?>
+                                    <option value="<?= $option ?>" <?= $selectedService === $option ? 'selected' : '' ?>><?= $option ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="weight" class="form-label">Berat Cucian (kg)</label>
+                            <input type="number" step="0.1" min="0.1" class="form-control" id="weight" name="weight" value="<?= htmlspecialchars($_POST['weight'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                        </div>
+                        <div class="mb-3">
+                            <label for="note" class="form-label">Status / Catatan</label>
+                            <input type="text" class="form-control" id="note" name="note" placeholder="Contoh: Pisahkan warna" value="<?= htmlspecialchars($_POST['note'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100">Proses Laundry</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-8">
+            <?php if ($latestTransaction): ?>
+                <div class="card shadow-sm border-success mb-4">
+                    <div class="card-header bg-success text-white">Ringkasan Transaksi Terbaru</div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <p class="mb-1"><strong>Nomor Antrian:</strong> #<?= $latestTransaction['nomor'] ?></p>
+                                <p class="mb-1"><strong>Pelanggan:</strong> <?= $latestTransaction['nama'] ?></p>
+                                <p class="mb-1"><strong>Layanan:</strong> <?= $latestTransaction['layanan'] ?></p>
+                                <p class="mb-1"><strong>Berat:</strong> <?= number_format($latestTransaction['berat'], 1, ',', '.') ?> kg</p>
+                            </div>
+                            <div class="col-md-6">
+                                <p class="mb-1"><strong>Diskon:</strong> <?= formatRupiah($latestTransaction['diskon']) ?></p>
+                                <p class="mb-1"><strong>Total:</strong> <?= formatRupiah($latestTransaction['total']) ?></p>
+                                <p class="mb-1"><strong>Status:</strong> <span class="badge text-bg-<?= $latestTransaction['status_class'] ?>"><?= $latestTransaction['status'] ?></span></p>
+                                <p class="mb-0"><strong>Catatan:</strong> <?= $latestTransaction['catatan'] ?></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            <?php else: ?>
+                <div class="alert alert-secondary">Belum ada transaksi diproses.</div>
+            <?php endif; ?>
+
+            <div class="card shadow-sm">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">Rekap Transaksi</h5>
+                    <strong>Total: <?= formatRupiah($grandTotal) ?></strong>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover mb-0">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>No</th>
+                                <th>Pelanggan</th>
+                                <th>Layanan</th>
+                                <th>Berat</th>
+                                <th>Diskon</th>
+                                <th>Total</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php if (empty($transactions)): ?>
+                                <tr><td colspan="7" class="text-center text-muted py-4">Belum ada data laundry.</td></tr>
+                            <?php else: ?>
+                                <?php foreach ($transactions as $item): ?>
+                                    <?php
+                                    $statusClass = str_contains($item['status'], '1 hari')
+                                        ? 'danger'
+                                        : (str_contains($item['status'], '3 hari') ? 'warning' : 'success');
+                                    ?>
+                                    <tr>
+                                        <td>#<?= (int) $item['id'] ?></td>
+                                        <td><?= htmlspecialchars($item['customer_name'], ENT_QUOTES, 'UTF-8') ?></td>
+                                        <td><?= htmlspecialchars($item['service'], ENT_QUOTES, 'UTF-8') ?></td>
+                                        <td><?= number_format((float) $item['weight'], 1, ',', '.') ?> kg</td>
+                                        <td><?= formatRupiah((int) $item['discount']) ?></td>
+                                        <td><?= formatRupiah((int) $item['total']) ?></td>
+                                        <td><span class="badge text-bg-<?= $statusClass ?>"><?= htmlspecialchars($item['status'], ENT_QUOTES, 'UTF-8') ?></span></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
